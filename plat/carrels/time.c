@@ -40,7 +40,12 @@ void ukplat_time_init(void)
 
 __nsec ukplat_monotonic_clock(void)
 {
-	UK_ASSERT(ukplat_carrels_check_timer_state());
+	/* printk may request a timestamp before ukplat_time_init(). Asserting here
+	 * recursively invokes printk and eventually exhausts the bootstrap stack.
+	 */
+	if (!ukplat_carrels_check_timer_state())
+		return 0;
+
 	return (__nsec)sddf_timer_time_now(timer_channel);
 }
 
