@@ -89,7 +89,9 @@
 #ifdef CONFIG_LIBUKSP
 #include <uk/sp.h>
 #endif
+#if CONFIG_PLAT_CARRELS
 #include <uk/sddf.h>
+#endif /* CONFIG_PLAT_CARRELS */
 #include <uk/arch/tls.h>
 #if CONFIG_LIBUKBOOT_MAINTHREAD
 #include "shutdown_req.h"
