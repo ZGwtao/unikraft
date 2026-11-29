@@ -24,6 +24,7 @@ __uk_pcpuvar __uptr uk_carrels_sarg;
 
 #include <carrels/events.h>
 #include <uk/driver/sddf/serial.h>
+#include <carrels/boot_time.h>
 
 __attribute__((__section__(".timer_client_config")))
 timer_client_config_t timer_config;
@@ -37,6 +38,10 @@ net_client_config_t net_config;
 /* Populated by Microkit from the heap map's setvar attributes. */
 uintptr_t carrels_heap_base;
 size_t carrels_heap_size;
+
+#if CONFIG_CARRELS_BOOT_TIME
+uint64_t carrels_boot_started_at;
+#endif
 
 /* Provide additional static heap memory region */
 static void carrels_add_heap_mrd(struct ukplat_bootinfo *bi)
@@ -82,7 +87,9 @@ __weak const char carrels_cmdline[] = "";
 
 void init(void)
 {
-    assert(uk_sddf_serial_init() == 0);
+	carrels_boot_time_start();
+
+	assert(uk_sddf_serial_init() == 0);
 
 	struct ukplat_bootinfo *bi = ukplat_bootinfo_get();
 	assert(bi != NULL);

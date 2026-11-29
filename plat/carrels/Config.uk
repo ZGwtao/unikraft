@@ -45,3 +45,10 @@ config CARRELS_USE_SDDF_TIMER
 	select DRIVER_TIMER_SDDF
 	help
 		Use the sDDF timing service as the platform timer.
+
+config CARRELS_BOOT_TIME
+	bool "Measure Carrels boot latency"
+	default n
+	help
+		Record the platform-entry timestamp so an application can measure
+		the time taken to reach its entry point.
