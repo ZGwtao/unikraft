@@ -360,8 +360,6 @@ static int carrels_netdev_queues_init(sddf_netdev_t *dev)
 	dev->tx_queue.data = cfg->tx_data.vaddr;
 	dev->tx_queue.notify_id = cfg->tx.id;
 
-	net_buffers_init(&dev->tx_queue.handle, 0);
-
 	if (carrels_tx_init(&dev->tx_queue) != 0)
 		return -EINVAL;
 

@@ -20,6 +20,8 @@ typedef struct tx_slot {
 	uint16_t next_ready;
 	/* The descriptor has been published but not returned by sDDF. */
 	bool in_flight;
+	/* The slot has entered the local ownership state machine. */
+	bool discovered;
 	/* Identifies the netbuf to which this slot was loaned. */
 	struct uk_netbuf *owner;
 } tx_slot_t;
@@ -37,6 +39,9 @@ static struct {
 	uint16_t head;
 	uint16_t tail;
 } ready_tx = {NO_TX_BUFFER, NO_TX_BUFFER};
+
+/* Initial TX ownership is implicit. Slots enter the local state lazily. */
+static uint16_t next_fresh;
 
 static uint16_t tx_index(uint64_t offset)
 {
@@ -97,10 +102,25 @@ static void tx_reclaim(void)
 
 		/* Seeing the descriptor in the free queue means sDDF has returned it.
 		 * A live netbuf reference still prevents the slot from being reused. */
-		 tx_slots[index].in_flight = false;
+		tx_slots[index].discovered = true;
+		tx_slots[index].in_flight = false;
+
 		if (tx_slots[index].references == 0)
 			tx_ready_enqueue(index);
 	}
+}
+
+static uint16_t tx_fresh_dequeue(void)
+{
+	while (next_fresh < tx_queue->handle.capacity &&
+	       tx_slots[next_fresh].discovered)
+		next_fresh++;
+
+	if (next_fresh == tx_queue->handle.capacity)
+		return NO_TX_BUFFER;
+
+	tx_slots[next_fresh].discovered = true;
+	return next_fresh++;
 }
 
 int carrels_tx_init(struct uk_netdev_tx_queue *queue)
@@ -132,9 +152,12 @@ static int carrels_tx_dequeue_buffer(net_buff_desc_t *desc)
 	if (ready_tx.head == NO_TX_BUFFER)
 		tx_reclaim();
 
-	/* If the ready queue is still empty, all slots are held by netbufs or
-	 * remain in flight with the network component. */
+	/* Returned slots take precedence. Otherwise claim an initial slot lazily;
+	 * its descriptor offset is derived from the slot index. */
 	index = tx_ready_dequeue();
+
+	if (index == NO_TX_BUFFER)
+		index = tx_fresh_dequeue();
 	if (index == NO_TX_BUFFER)
 		return -1;
 
@@ -193,10 +216,15 @@ static int tx_publish(struct uk_netdev_tx_queue *queue, net_buff_desc_t desc)
 
 int carrels_tx_has_available(struct uk_netdev_tx_queue *queue)
 {
+	uint16_t fresh = next_fresh;
+
 	if (ready_tx.head == NO_TX_BUFFER)
 		tx_reclaim();
 
-	return ready_tx.head != NO_TX_BUFFER &&
+	while (fresh < queue->handle.capacity && tx_slots[fresh].discovered)
+		fresh++;
+
+	return (ready_tx.head != NO_TX_BUFFER || fresh < queue->handle.capacity) &&
 		!net_queue_full_active(&queue->handle);
 }
 
