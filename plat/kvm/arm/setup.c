@@ -96,15 +96,18 @@ void __no_pauth _ukplat_entry(void)
 		uk_pr_err("ACPI init failed: %d\n", rc);
 #endif /* CONFIG_LIBUKACPI */
 
-	/* Initialize interrupt controller */
-	rc = uk_intctlr_probe();
-	if (unlikely(rc))
-		UK_CRASH("Could not initialize the IRQ controller: %d\n", rc);
-
 	/* Initialize logical boot CPU */
 	rc = uk_lcpu_init(uk_lcpu_get_bsp());
 	if (unlikely(rc))
 		UK_CRASH("Failed to initialize bootstrapping CPU: %d\n", rc);
+
+	/*
+	 * Exception stacks must be ready before probing the interrupt controller:
+	 * GIC discovery can trap while accessing virtualized registers.
+	 */
+	rc = uk_intctlr_probe();
+	if (unlikely(rc))
+		UK_CRASH("Could not initialize the IRQ controller: %d\n", rc);
 
 #ifdef CONFIG_HAVE_SMP
 	rc = uk_lcpu_mp_init(CONFIG_LIBUKLCPU_RUN_IRQ,
