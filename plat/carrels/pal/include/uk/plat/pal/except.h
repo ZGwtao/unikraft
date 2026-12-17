@@ -136,6 +136,16 @@ uk_pal_except_irq_ctx_set_irq(
 	(void)irq;
 }
 
+#if CONFIG_CARRELS_PREEMPT_EVENTS
+void uk_pal_disable_irq(void);
+void uk_pal_enable_irq(void);
+void uk_pal_restore_irqf(unsigned long flags);
+unsigned long uk_pal_save_irqf(void);
+int uk_pal_irqs_disabled(void);
+void uk_pal_irqs_handle_pending(void);
+__isr static inline void uk_pal_except_push_nested(void) {}
+__isr static inline void uk_pal_except_pop_nested(void) {}
+#else
 __isr static inline void uk_pal_disable_irq(void) {}
 __isr static inline void uk_pal_enable_irq(void) {}
 __isr static inline void uk_pal_restore_irqf(unsigned long flags) { (void)flags; }
@@ -155,6 +165,8 @@ __isr static inline unsigned long uk_pal_save_irqf(void)
 	return 0;
 }
 
+
+#endif
 
 __isr static inline __uptr uk_pal_except_get_except_stack_base(void)
 {

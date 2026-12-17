@@ -4,6 +4,8 @@
  * You may not use this file except in compliance with the License.
  */
 
+#include <uk/plat/common/boot_time.h>
+#include <uk/plat/common/boot_profile.h>
 #include <string.h>
 #include <x86/traps.h>
 #if CONFIG_LIBUKACPI
@@ -121,6 +123,7 @@ static void __noreturn ukplat_entry2(void *arg __unused)
 	 */
 	ukarch_cfi_unwind_end();
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_STACK_SWITCH);
 	uk_boot_entry();
 	UK_BUG(); /* noreturn */
 }
@@ -130,6 +133,8 @@ static void __noreturn ukplat_entry2(void *arg __unused)
  */
 void _ukplat_entry(struct ukplat_bootinfo *bi)
 {
+    ukplat_boot_time_start();
+    uk_boot_profile_mark(UK_BOOT_PHASE_START);
 	void *bstack;
 	int rc;
 
@@ -138,13 +143,18 @@ void _ukplat_entry(struct ukplat_bootinfo *bi)
 	if (unlikely(rc))
 		UK_CRASH("Bootstrap processor init failed: %d\n", rc);
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_LCPU);
+
 	/* Execute ealry init */
 	uk_boot_early_init(bi);
+	uk_boot_profile_mark(UK_BOOT_PHASE_EARLY_INIT);
 
 	/* Initialize IRQ controller */
 	rc = uk_intctlr_probe();
 	if (unlikely(rc))
 		UK_CRASH("Interrupt controller init failed: %d\n", rc);
+
+	uk_boot_profile_mark(UK_BOOT_PHASE_IRQ_CONTROLLER);
 
 #if CONFIG_HAVE_SMP
 	rc = uk_lcpu_mp_init(CONFIG_LIBUKLCPU_RUN_IRQ,
@@ -167,6 +177,8 @@ void _ukplat_entry(struct ukplat_bootinfo *bi)
 	if (unlikely(rc))
 		UK_CRASH("Mem init failed: %d\n", rc);
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_BOOT_MEMORY);
+
 #ifdef CONFIG_HAVE_SYSCALL
 	_init_syscall();
 #endif /* CONFIG_HAVE_SYSCALL */
@@ -174,6 +186,8 @@ void _ukplat_entry(struct ukplat_bootinfo *bi)
 #if CONFIG_HAVE_X86PKU
 	_check_ospke();
 #endif /* CONFIG_HAVE_X86PKU */
+
+	uk_boot_profile_mark(UK_BOOT_PHASE_SYSCALL);
 
 	/* Switch away from the bootstrap stack */
 	uk_pr_info("Switch from bootstrap stack to stack @%p\n", bstack);

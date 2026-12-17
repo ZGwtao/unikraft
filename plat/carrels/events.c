@@ -133,7 +133,7 @@ static int carrels_event_threads_init(struct uk_init_ctx *ictx __unused)
 uk_plat_initcall_prio(carrels_event_threads_init, 0, UK_PRIO_BEFORE(UK_PRIO_LATEST));
 
 
-static bool carrels_dispatch_events(seL4_Word badge)
+bool carrels_dispatch_events(seL4_Word badge)
 {
 	microkit_channel c = 0;
 
@@ -234,6 +234,7 @@ void carrels_dispatch_event_to(microkit_channel ch)
 	uk_semaphore_up_isr(&entry->events);
 }
 
+#if !CONFIG_CARRELS_PREEMPT_EVENTS
 void uk_carrels_microkit_wait(void)
 {
 	seL4_Word badge = 0;
@@ -273,3 +274,5 @@ bool uk_carrels_microkit_poll(void)
 
 	return carrels_dispatch_events(badge);
 }
+
+#endif /* !CONFIG_CARRELS_PREEMPT_EVENTS */

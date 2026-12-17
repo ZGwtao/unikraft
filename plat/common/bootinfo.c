@@ -116,3 +116,7 @@ void ukplat_bootinfo_print(void)
 			   );
 	}
 }
+
+#if CONFIG_UKPLAT_BOOT_TIME
+__u64 ukplat_boot_started_at;
+#endif

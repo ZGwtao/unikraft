@@ -24,6 +24,12 @@ int carrels_event_unregister(microkit_channel ch,
 			     void *arg);
 
 void carrels_dispatch_event_to(microkit_channel ch);
+#if CONFIG_CARRELS_PREEMPT_EVENTS
+/* Top halves run without Unikraft TLS; no scheduler, allocator or PPC calls. */
+int carrels_event_register_top(microkit_channel ch,
+			       carrels_event_handler_t handler, void *arg);
+bool carrels_dispatch_events(seL4_Word badge);
+#endif
 
 void uk_carrels_microkit_wait(void);
 /* Consume one channel's notification while dispatching other channels. */

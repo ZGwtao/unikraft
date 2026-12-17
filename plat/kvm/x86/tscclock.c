@@ -53,6 +53,7 @@
  */
 
 #include <stdint.h>
+#include <uk/plat/common/boot_profile.h>
 
 #include <uk/arch/util.h>
 #include <uk/lcpu.h>
@@ -233,7 +234,9 @@ int tscclock_init(void)
 	 * Read RTC "time at boot". This must be done just before tsc_base is
 	 * initialised in order to get a correct offset below.
 	 */
+	uk_boot_profile_mark(UK_BOOT_PHASE_PIT_START);
 	rtc_boot = rtc_gettimeofday();
+	uk_boot_profile_mark(UK_BOOT_PHASE_RTC);
 
 	/*
 	 * Attempt to retrieve TSC frequency via the hypervisor generic cpuid
@@ -274,6 +277,7 @@ int tscclock_init(void)
 	 * FIXME: this will overflow with small TSC frequencies. We should
 	 * probably calculate the TSC shift dynamically like solo5/hvt does.
 	 */
+	uk_boot_profile_mark(UK_BOOT_PHASE_TSC_FREQ);
 	tsc_mult = (UKARCH_NSEC_PER_SEC << 32) / tsc_freq;
 
 	uk_pr_info("Clock source: TSC, frequency estimate is %llu Hz\n",

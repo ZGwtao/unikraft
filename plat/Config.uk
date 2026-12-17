@@ -80,3 +80,12 @@ config HAVE_SCHED_EVENT_POLL
 	help
 		Platform events must be polled explicitly from scheduler context
 		instead of being delivered asynchronously through interrupts.
+
+config UKPLAT_BOOT_TIME
+	bool "Record platform C-entry timestamp (x86_64)"
+	depends on ARCH_X86_64
+	default n
+	help
+		Record an ordered TSC timestamp at the platform C entry, before
+		heap and Unikraft runtime initialization. Applications may capture
+		an endpoint without including logging or notification overhead.

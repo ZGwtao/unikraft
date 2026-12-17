@@ -6,3 +6,5 @@ $(eval $(call import_lib,$(UK_PLAT_BASE)/native))
 $(eval $(call import_lib,$(UK_PLAT_BASE)/xen))
 $(eval $(call import_lib,$(UK_PLAT_BASE)/kvm))
 $(eval $(call import_lib,$(UK_PLAT_BASE)/carrels))
+
+$(eval $(call import_lib,$(UK_PLAT_BASE)/linuxu))

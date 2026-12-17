@@ -33,6 +33,15 @@ menuconfig PLAT_KVM
 
 if (PLAT_KVM)
 
+config KVM_BOOT_PROFILE
+	bool "Application-provided diagnostic boot stage markers"
+	depends on UKPLAT_BOOT_TIME && ARCH_X86_64
+	default n
+	help
+		The application must provide uk_kvm_boot_profile_mark().
+		No markers are emitted when this option is disabled.
+
+
 choice
 	prompt "Boot protocol"
 	default KVM_BOOT_PROTO_LXBOOT

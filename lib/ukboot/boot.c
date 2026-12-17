@@ -33,6 +33,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <uk/plat/common/boot_profile.h>
 #include <uk/config.h>
 #include <uk/plat/config.h>
 
@@ -294,6 +295,7 @@ void uk_boot_entry(void)
 		(*ctorfn)();
 	}
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_CONSTRUCTORS);
 #if CONFIG_LIBUKBOOT_INITALLOC
 	uk_pr_info("Initialize memory allocator...\n");
 	a = heap_init();
@@ -305,6 +307,7 @@ void uk_boot_entry(void)
 			UK_CRASH("Could not set the platform memory allocator\n");
 	}
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_ALLOCATOR);
 	sa = uk_allocstack_init(a
 #if CONFIG_LIBUKVMEM
 				, &kernel_vas, ALLOCSTACK_INITIAL_SIZE
@@ -352,6 +355,7 @@ void uk_boot_entry(void)
 	uk_lcpu_set_auxsp(auxsp);
 #endif /* CONFIG_LIBUKBOOT_INITALLOC */
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_TLS_STACKS);
 #if CONFIG_LIBUKINTCTLR
 	uk_pr_info("Initialize the IRQ subsystem...\n");
 	rc = uk_intctlr_init(a);
@@ -363,6 +367,9 @@ void uk_boot_entry(void)
 	uk_pr_info("Initialize platform time...\n");
 
 	ukplat_time_init();
+#if CONFIG_KVM_BOOT_PROFILE
+	uk_boot_profile_mark(UK_BOOT_PHASE_TIME);
+#endif
 
 #if CONFIG_LIBUKBOOT_INITSCHED
 	uk_pr_info("Initialize scheduling...\n");
@@ -374,6 +381,7 @@ void uk_boot_entry(void)
 	uk_sched_start(s);
 #endif /* CONFIG_LIBUKBOOT_INITSCHED */
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_SCHEDULER);
 	ictx.cmdline.argc = boot_argc;
 	ictx.cmdline.argv = boot_argv;
 
@@ -392,6 +400,7 @@ void uk_boot_entry(void)
 	ictx.tmain = m;
 #endif /* CONFIG_LIBUKBOOT_MAINTHREAD */
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_MAIN_THREAD);
 	/* Enable interrupts before starting the application */
 	uk_lcpu_enable_irq();
 
@@ -416,6 +425,7 @@ void uk_boot_entry(void)
 		}
 	}
 
+	uk_boot_profile_mark(UK_BOOT_PHASE_INIT_TABLE);
 #ifdef CONFIG_LIBUKSP
 	uk_stack_chk_guard_setup();
 #endif

@@ -471,9 +471,9 @@ int ukplat_memregion_get(int i, struct ukplat_memregion_desc **mrd)
 	return 0;
 }
 
-#if CONFIG_PLAT_CARRELS
+#if CONFIG_PLAT_CARRELS || CONFIG_PLAT_LINUXU
 /*
- * CARRELS supplies ukplat_mem_init() because Microkit owns the address-space
+ * Hosted platforms supply ukplat_mem_init() because the host owns address-space
  * mappings and there is no boot page table described by bpt_unmap_mrd.
  */
 #elif CONFIG_LIBUKPAGING

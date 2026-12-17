@@ -1,4 +1,5 @@
 
+#include <uk/plat/common/boot_time.h>
 #include <uk/arch/types.h>
 #include <uk/pcpuvar.h>
 
@@ -85,11 +86,14 @@ static void carrels_add_heap_mrd(struct ukplat_bootinfo *bi)
 
 __weak const char carrels_cmdline[] = "";
 
-void init(void)
+static void carrels_boot(void)
 {
+    ukplat_boot_time_start();
 	carrels_boot_time_start();
 
+#if CONFIG_CARRELS_USE_SDDF_SERIAL
 	assert(uk_sddf_serial_init() == 0);
+#endif
 
 	struct ukplat_bootinfo *bi = ukplat_bootinfo_get();
 	assert(bi != NULL);
@@ -119,12 +123,25 @@ void init(void)
 	uk_boot_entry();
 }
 
-// @gt ??
-// Required by libmicrokit's link process
-// Carrels never returns from init() and receives
-// events through its scheduler-aware event path.
-//
+#if CONFIG_CARRELS_PREEMPT_EVENTS
+void init(void)
+{
+	/* Keep arrivals pending until the background boot enables IRQs. */
+	(void)microkit_irq_save();
+}
+
+void background(void)
+{
+	carrels_boot();
+}
+#else
+void init(void)
+{
+	carrels_boot();
+}
+
 void notified(microkit_channel ch)
 {
 	(void)ch;
 }
+#endif
