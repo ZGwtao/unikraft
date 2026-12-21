@@ -7,6 +7,7 @@
 #include <uk/assert.h>
 #include <uk/netbuf.h>
 #include <uk/sddf.h>
+#include <carrels/events.h>
 
 #include "sbuf.h"
 
@@ -28,6 +29,16 @@ typedef struct tx_slot {
 
 /* The driver currently registers one sDDF network client. */
 static struct uk_netdev_tx_queue *tx_queue;
+#if CONFIG_DRIVER_NET_SDDF_TX_BATCH_NOTIFY
+static bool tx_batch_enabled = true;
+#else
+static bool tx_batch_enabled;
+#endif
+static bool tx_notify_pending;
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+static uint64_t tx_published;
+static uint64_t tx_notifications;
+#endif
 static tx_slot_t tx_slots[MAX_TX_BUFFERS];
 
 /*
@@ -42,6 +53,44 @@ static struct {
 
 /* Initial TX ownership is implicit. Slots enter the local state lazily. */
 static uint16_t next_fresh;
+
+void carrels_net_flush_tx(void)
+{
+	if (!tx_notify_pending)
+		return;
+
+	tx_notify_pending = false;
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+	tx_notifications++;
+#endif
+	microkit_notify(tx_queue->notify_id);
+}
+
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+void carrels_tx_notify_batch_set(bool enabled)
+{
+	carrels_net_flush_tx();
+	tx_batch_enabled = enabled;
+}
+
+bool carrels_tx_notify_batch_enabled(void)
+{
+	return tx_batch_enabled;
+}
+
+void carrels_tx_notify_stats(uint64_t *packets, uint64_t *notifications)
+{
+	*packets = tx_published;
+	*notifications = tx_notifications;
+}
+
+void carrels_tx_notify_stats_reset(void)
+{
+	carrels_net_flush_tx();
+	tx_published = 0;
+	tx_notifications = 0;
+}
+#endif
 
 static uint16_t tx_index(uint64_t offset)
 {
@@ -196,9 +245,19 @@ static void carrels_tx_submit_buffer(struct uk_netdev_tx_queue *queue,
 	if (net_enqueue_active(&queue->handle, desc) != 0)
 		UK_CRASH("CARRELS: failed to submit TX descriptor");
 
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+	tx_published++;
+#endif
 	if (net_require_signal_active(&queue->handle)) {
 		net_cancel_signal_active(&queue->handle);
-		microkit_notify(queue->notify_id);
+		if (tx_batch_enabled) {
+			tx_notify_pending = true;
+		} else {
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+			tx_notifications++;
+#endif
+			microkit_notify(queue->notify_id);
+		}
 	}
 }
 

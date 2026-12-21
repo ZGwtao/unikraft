@@ -11,6 +11,7 @@ struct uk_netdev_rx_queue {
 	microkit_channel notify_id;
 	uk_netdev_alloc_rxpkts alloc_rxpkts;
 	void *alloc_rxpkts_argp;
+	bool interrupts_enabled;
 };
 
 struct uk_netdev_tx_queue {
@@ -24,6 +25,8 @@ struct uk_netdev_tx_queue {
 /* RX descriptor ownership remains with the netbuf until its destructor. */
 void carrels_rx_init(struct uk_netdev_rx_queue *queue);
 int carrels_rx_one(struct uk_netbuf **pkt);
+int carrels_rx_interrupt_enable(struct uk_netdev_rx_queue *queue);
+int carrels_rx_interrupt_disable(struct uk_netdev_rx_queue *queue);
 
 /* All TX free descriptors pass through this module's ready queue. */
 int carrels_tx_init(struct uk_netdev_tx_queue *queue);
@@ -51,5 +54,13 @@ enum carrels_tx_loan_result carrels_tx_send_loan(
 int carrels_tx_send_copy(struct uk_netdev_tx_queue *queue,
 			const struct uk_netbuf *pkt, size_t pkt_len);
 int carrels_tx_has_available(struct uk_netdev_tx_queue *queue);
+
+#ifdef CARRELS_TX_NOTIFY_DIAGNOSTIC
+/* Controls for the separate notification-timing experiment only. */
+void carrels_tx_notify_batch_set(bool enabled);
+bool carrels_tx_notify_batch_enabled(void);
+void carrels_tx_notify_stats(uint64_t *packets, uint64_t *notifications);
+void carrels_tx_notify_stats_reset(void);
+#endif
 
 #endif /* CARRELS_SBUF_H */

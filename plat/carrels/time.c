@@ -75,7 +75,6 @@ static bool set_timeout_until(__nsec until)
  */
 void time_block_until(__snsec until)
 {
-	seL4_Word timer_badge;
 	UK_ASSERT(ukplat_carrels_check_timer_state());
 
 	if (until <= 0)
@@ -84,11 +83,9 @@ void time_block_until(__snsec until)
 	if (!set_timeout_until((__nsec)until))
 		return;
 
-	// wait specifically for timeout event
-	timer_badge = (seL4_Word)1 << timer_channel;
-
-	/* This is the only timeout request on the timer channel, so its
-	 * notification marks this deadline.
+	/* An I/O notification can make a dispatcher runnable before the timer
+	 * expires. Return to schedcoop on either event, just like halt_irq_until;
+	 * the scheduler rechecks its deadlines before blocking again.
 	 */
-	uk_carrels_microkit_wait_on(timer_badge);
+	uk_carrels_microkit_wait();
 }

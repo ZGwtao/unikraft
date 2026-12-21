@@ -13,6 +13,7 @@
 #include <uk/netdev_driver.h>
 #include <uk/print.h>
 #include <uk/sddf.h>
+#include <carrels/events.h>
 
 #include "sbuf.h"
 
@@ -84,6 +85,9 @@ static void carrels_netdev_info_get(struct uk_netdev *dev,
 	info->nb_encap_tx = 0;
 	info->ioalign = 16;
 	info->features = 0;
+#if CONFIG_LIBUKNETDEV_DISPATCHERTHREADS
+	info->features |= UK_NETDEV_F_RXQ_INTR;
+#endif
 }
 
 static int carrels_netdev_rxq_info_get(struct uk_netdev *dev,
@@ -164,6 +168,10 @@ carrels_netdev_rxq_configure(struct uk_netdev *dev,
 			     __u16 queue_id, __u16 nb_desc,
 			     struct uk_netdev_rxqueue_conf *conf)
 {
+#if CONFIG_LIBUKNETDEV_DISPATCHERTHREADS
+	int rc;
+#endif
+
 	UK_ASSERT(conf);
 	UK_ASSERT(dev);
 
@@ -183,8 +191,35 @@ carrels_netdev_rxq_configure(struct uk_netdev *dev,
 	cdev->rx_queue.alloc_rxpkts = conf->alloc_rxpkts;
 	cdev->rx_queue.alloc_rxpkts_argp = conf->alloc_rxpkts_argp;
 
+#if CONFIG_LIBUKNETDEV_DISPATCHERTHREADS
+	/* uknetdev creates and initializes the dispatcher before configuring
+	 * the driver's queue. Only wake that thread here; stack work stays in
+	 * its existing cooperative context.
+	 */
+	rc = carrels_event_register_semaphore(cdev->rx_queue.notify_id,
+					    &dev->_data->rxq_handler[queue_id].events);
+	if (rc < 0)
+		return ERR2PTR(rc);
+#endif
+
 	return &cdev->rx_queue;
 }
+
+#if CONFIG_LIBUKNETDEV_DISPATCHERTHREADS
+static int carrels_netdev_rx_interrupt_enable(struct uk_netdev *dev,
+					    struct uk_netdev_rx_queue *queue)
+{
+	(void)dev;
+	return carrels_rx_interrupt_enable(queue);
+}
+
+static int carrels_netdev_rx_interrupt_disable(struct uk_netdev *dev,
+					     struct uk_netdev_rx_queue *queue)
+{
+	(void)dev;
+	return carrels_rx_interrupt_disable(queue);
+}
+#endif
 
 static struct uk_netdev_tx_queue *
 carrels_netdev_txq_configure(struct uk_netdev *dev,
@@ -396,6 +431,10 @@ static const struct uk_netdev_ops carrels_netdev_ops = {
 	.info_get = carrels_netdev_info_get,
 	.rxq_info_get = carrels_netdev_rxq_info_get,
 	.txq_info_get = carrels_netdev_txq_info_get,
+#if CONFIG_LIBUKNETDEV_DISPATCHERTHREADS
+	.rxq_intr_enable = carrels_netdev_rx_interrupt_enable,
+	.rxq_intr_disable = carrels_netdev_rx_interrupt_disable,
+#endif
 	// @gt ?? set the values below are optional (and in fact most Nil),
 	//        so similarly we disable mac/mtu/promisc set for sddf too.
 	.hwaddr_get = carrels_netdev_hwaddr_get,

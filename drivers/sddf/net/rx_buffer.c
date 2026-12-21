@@ -137,20 +137,50 @@ carrels_rx_consume_buffer(struct uk_netdev_rx_queue *queue,
 	return nb;
 }
 
+/* Arm before checking the queue again: a producer can publish while the
+ * consumer is preparing to sleep. Existing sDDF signalling orders the flag
+ * store against that recheck; never sleep with an unobserved queued frame.
+ */
+static bool carrels_rx_pending(struct uk_netdev_rx_queue *queue)
+{
+	if (!net_queue_empty_active(&queue->handle))
+		return true;
+
+	if (!queue->interrupts_enabled)
+		return false;
+
+	net_request_signal_active(&queue->handle);
+	if (net_queue_empty_active(&queue->handle))
+		return false;
+
+	net_cancel_signal_active(&queue->handle);
+	return true;
+}
+
+int carrels_rx_interrupt_enable(struct uk_netdev_rx_queue *queue)
+{
+	queue->interrupts_enabled = true;
+	return carrels_rx_pending(queue) ? 1 : 0;
+}
+
+int carrels_rx_interrupt_disable(struct uk_netdev_rx_queue *queue)
+{
+	queue->interrupts_enabled = false;
+	net_cancel_signal_active(&queue->handle);
+	return 0;
+}
+
 static int carrels_rx_status(struct uk_netdev_rx_queue *queue,
 			    const struct uk_netbuf *pkt)
 {
 	int stx;
 
-	/* No packet was delivered by this call (invalid frame or netbuf
-	 * allocation failure). Other packets may still be queued. */
-	if (!pkt)
-		return 0;
+	UK_ASSERT(pkt);
 
 	stx = UK_NETDEV_STATUS_SUCCESS;
 
 	// More received packets are waiting in the RX queue.
-	if (!net_queue_empty_active(&queue->handle))
+	if (carrels_rx_pending(queue))
 		stx |= UK_NETDEV_STATUS_MORE;
 
 	return stx;
@@ -169,12 +199,31 @@ int carrels_rx_one(struct uk_netbuf **pkt)
 	 * returns the descriptor to the free queue. */
 	int loaned;
 
-	if (net_dequeue_active(&rx_queue->handle, &desc) != 0)
-		return 0;
+	*pkt = NULL;
+	for (;;) {
+		net_cancel_signal_active(&rx_queue->handle);
+		if (net_dequeue_active(&rx_queue->handle, &desc) != 0) {
+			if (!carrels_rx_pending(rx_queue))
+				return 0;
 
-	*pkt = carrels_rx_consume_buffer(rx_queue, &desc, &loaned);
-	if (!loaned)
-		carrels_rx_return_buffer(rx_queue, desc);
+			/* A producer raced the empty check while notifications
+			 * were armed. This queue has only one consumer.
+			 */
+			if (net_dequeue_active(&rx_queue->handle, &desc) != 0)
+				return 0;
+		}
+
+		*pkt = carrels_rx_consume_buffer(rx_queue, &desc, &loaned);
+		if (!loaned)
+			carrels_rx_return_buffer(rx_queue, desc);
+
+		if (*pkt)
+			break;
+
+		/* Drop an invalid frame, then continue draining. Returning empty
+		 * with queued frames would leave the dispatcher asleep forever.
+		 */
+	}
 
 	/* Check whether there are more rx packages to handle. */
 	return carrels_rx_status(rx_queue, *pkt);

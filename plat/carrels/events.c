@@ -13,6 +13,10 @@
 #define INPUT_CAP 1
 #define REPLY_CAP 4
 
+__weak void carrels_net_flush_tx(void)
+{
+}
+
 /* Each event has a thread that provides a wrapper for
  * the event handler */
 typedef struct {
@@ -22,6 +26,7 @@ typedef struct {
 	// below are hooks for unikraft's schedcoop
 	struct uk_semaphore events;
 	struct uk_thread *thread;
+	struct uk_semaphore *dispatcher_events;
 	/* event ID */
 	microkit_channel channel;
 } carrels_event_entry_t;
@@ -169,7 +174,7 @@ int carrels_event_register(microkit_channel ch,
 
 	entry = &carrels_event_table[ch];
 
-	if (entry->handler != NULL)
+	if (entry->handler != NULL || entry->dispatcher_events != NULL)
 		return CARRELS_EVENT_EBUSY;
 
 	entry->arg = arg;
@@ -185,6 +190,38 @@ int carrels_event_register(microkit_channel ch,
 		}
 	}
 
+	return CARRELS_EVENT_OK;
+}
+
+int carrels_event_register_semaphore(microkit_channel ch,
+				      struct uk_semaphore *events)
+{
+	carrels_event_entry_t *entry;
+
+	if (ch > MICROKIT_MAX_CHANNEL_ID || events == NULL)
+		return CARRELS_EVENT_EINVAL;
+
+	entry = &carrels_event_table[ch];
+	if (entry->handler != NULL || entry->dispatcher_events != NULL)
+		return CARRELS_EVENT_EBUSY;
+
+	entry->dispatcher_events = events;
+	return CARRELS_EVENT_OK;
+}
+
+int carrels_event_unregister_semaphore(microkit_channel ch,
+					struct uk_semaphore *events)
+{
+	carrels_event_entry_t *entry;
+
+	if (ch > MICROKIT_MAX_CHANNEL_ID || events == NULL)
+		return CARRELS_EVENT_EINVAL;
+
+	entry = &carrels_event_table[ch];
+	if (entry->dispatcher_events != events)
+		return CARRELS_EVENT_ENOENT;
+
+	entry->dispatcher_events = NULL;
 	return CARRELS_EVENT_OK;
 }
 
@@ -220,6 +257,11 @@ void carrels_dispatch_event_to(microkit_channel ch)
 
 	entry = &carrels_event_table[ch];
 
+	if (entry->dispatcher_events != NULL) {
+		uk_semaphore_up_isr(entry->dispatcher_events);
+		return;
+	}
+
 	if (unlikely(entry->handler == NULL)) {
 		uk_pr_debug("CARRELS: unhandled notification channel %u\n",
 			    (unsigned int)ch);
@@ -239,6 +281,9 @@ void uk_carrels_microkit_wait(void)
 {
 	seL4_Word badge = 0;
 
+#if CONFIG_DRIVER_NET_SDDF_TX_BATCH_NOTIFY || defined(CARRELS_TX_NOTIFY_DIAGNOSTIC)
+	carrels_net_flush_tx();
+#endif
 	(void)seL4_Recv(INPUT_CAP, &badge, REPLY_CAP);
 
 	(void)carrels_dispatch_events(badge);
@@ -255,6 +300,9 @@ void uk_carrels_microkit_wait_on(seL4_Word channel_badge)
 	UK_ASSERT((channel_badge & (channel_badge - 1)) == 0);
 	UK_ASSERT((channel_badge >> MICROKIT_MAX_CHANNELS) == 0);
 
+#if CONFIG_DRIVER_NET_SDDF_TX_BATCH_NOTIFY || defined(CARRELS_TX_NOTIFY_DIAGNOSTIC)
+	carrels_net_flush_tx();
+#endif
 	for (;;) {
 		badge = 0;
 		(void)seL4_Recv(INPUT_CAP, &badge, REPLY_CAP);
@@ -270,6 +318,9 @@ bool uk_carrels_microkit_poll(void)
 {
 	seL4_Word badge = 0;
 
+#if CONFIG_DRIVER_NET_SDDF_TX_BATCH_NOTIFY || defined(CARRELS_TX_NOTIFY_DIAGNOSTIC)
+	carrels_net_flush_tx();
+#endif
 	(void)seL4_NBRecv(INPUT_CAP, &badge, REPLY_CAP);
 
 	return carrels_dispatch_events(badge);

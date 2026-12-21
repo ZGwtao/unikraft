@@ -64,6 +64,17 @@ config CARRELS_PREEMPT_EVENTS
 		Notification top halves may only access explicitly IRQ-safe state;
 		scheduler workers execute bottom halves in ordinary thread context.
 
+config CARRELS_PREEMPT_ACTIVE_IDLE
+	bool "Keep the background TCB active while idle"
+	default n
+	depends on CARRELS_PREEMPT_EVENTS
+	help
+		Check software pending bits while waiting for the event TCB,
+		without blocking the background TCB. Event delivery remains
+		preemptive and coroutine scheduling remains cooperative.
+		This occupies the application CPU while idle and is intended
+		for dedicated CPUs. The default blocks when there is no work.
+
 config CARRELS_LOCAL_CLOCK
 	bool "Use the accessible CPU counter"
 	default n

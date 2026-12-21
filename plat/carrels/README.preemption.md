@@ -22,6 +22,8 @@ registered ordinary callback. Cooperative scheduling remains unchanged: a busy
 application must yield before a runnable bottom worker can execute.
 
 The PAL IRQ API maps save/restore/enable/disable to Microkit's logical mask.
+Mask queries use `microkit_irq_is_masked()` from the matching Microkit runtime;
+there is no second PAL mask mirror or duplicate atomic stores.
 Save returns the prior logical mask; restore is LIFO and supports nesting. The
 high runtime can still run while masked, but it only latches badge bits and does
 not call top handlers. Outermost enable kicks latched work. This protects
@@ -54,3 +56,11 @@ masking/replay, idle wakeup, IPC preservation, allocator and RAMFS tests against
 native Unikraft AArch64 IRQ delivery in a libvmm VM. Driver-specific top halves,
 network/block workloads and dynamic registration teardown need separate review
 and validation; the current benchmark does not establish those properties.
+
+`CONFIG_CARRELS_PREEMPT_ACTIVE_IDLE` is an optional dedicated-CPU mode. The
+ordinary idle path checks the software pending bits with an architecture spin
+hint instead of blocking on its private Notification. The high TCB still
+receives external Notifications and preempts the ordinary TCB; coroutines
+remain cooperative. This mode occupies the application CPU while idle and
+uses no fixed polling interval. It is disabled by default; ordinary blocking
+idle and explicit `wait_on()` retain their existing behavior.

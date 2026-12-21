@@ -7,3 +7,15 @@ config DRIVER_NET_SDDF
 	help
 	  Network device driver backed by the sDDF network client
 	  interface on the Carrels/Microkit platform.
+
+config DRIVER_NET_SDDF_TX_BATCH_NOTIFY
+	bool "Batch TX notifications at cooperative scheduling boundaries"
+	default n
+	depends on DRIVER_NET_SDDF && LIBUKSCHEDCOOP
+	help
+	  Publish TX descriptors immediately, then notify sDDF before the next
+	  scheduler poll or blocking receive. This avoids preempting the sender
+	  for each packet while it is producing a batch of output.
+
+	  Applications must yield for queued output to progress. The platform
+	  also exposes carrels_net_flush_tx() for an explicit earlier flush.
